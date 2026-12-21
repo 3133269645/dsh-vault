@@ -15,6 +15,7 @@ Giving an agent a key usually means pasting it into the chat or into a file in t
 - **Companion ID.** Many credentials come as an id + secret pair (AccessKey ID, OAuth client id, username). Fill in the optional **ID value** and it is injected as `$DSH_VAULT_<NAME>_ID` and listed in `vault_list`; the ID is not treated as a secret.
 - **Output redaction.** Every tool result (text blocks and JSON values) is scrubbed of each secret value in raw, base64, base64url, URL-encoded and JSON-escaped form, replaced by `[REDACTED:vault]`.
 - **Loopback-only bridge.** `/api/dsh-vault/{list,set,delete}` accepts POST only, requires the `x-dsh-vault: 1` header (forces a CORS preflight), rejects cross-site requests and mismatched origins, and refuses non-loopback clients.
+- **Update frequency and usage.** The list is ranked by 30-day update count (frequently updated first, then most recent), and each secret shows its 30-day update count and how many agent calls used it; sort by usage or name. Counters live in `~/.dsh/dsh-vault-stats.json` (0600) and hold names and counts only, never secret values.
 - UI: a session-header popover and a settings page; light/dark via DSH theme tokens; Chinese and English.
 
 ## Install
@@ -72,7 +73,7 @@ No configuration is required. Limits are constants in `lib/index.js`: name patte
 
 All three endpoints are `POST` with `content-type: application/json` and the `x-dsh-vault: 1` header:
 
-- `/api/dsh-vault/list` → `{ ok, available, secrets: [{ id, env, idEnv?, identifier?, description, createdAt, updatedAt }] }`
+- `/api/dsh-vault/list` → `{ ok, available, secrets: [{ id, env, idEnv?, identifier?, description, createdAt, updatedAt, updates30d, uses, lastUsedAt? }] }`
 - `/api/dsh-vault/set` ← `{ id, value?, identifier?, description? }`; an empty value keeps the current secret, an omitted `identifier` keeps the current ID, an empty string clears it
 - `/api/dsh-vault/delete` ← `{ id }`
 

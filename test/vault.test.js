@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { apply, createVaultState, redactBlocks, redactJson, isAllowed, envName, idValueEnvName, normalizeIdentifier, metadataList } from "../lib/index.js";
+
+// Usage stats must never touch the real ~/.dsh during tests.
+process.env.DSH_VAULT_STATS_FILE = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "dsh-vault-stats-")), "stats.json");
 
 // ---- helpers -----------------------------------------------------------------
 
@@ -238,14 +244,46 @@ test("tool results are scrubbed through the post-execute hook", async () => {
   assert.equal(blocked.feedback[0].text, "[REDACTED:vault]");
 });
 
-test("metadataList sorts by id and only marks entries that have an identifier", () => {
+test("metadataList ranks by 30-day update frequency then recency, and reports usage", () => {
   const state = createVaultState();
   state.replace(new Map([
-    ["b", { value: "sk-bbbbbbbbbb", identifier: "id-b", description: "" }],
-    ["a", { value: "sk-aaaaaaaaaa", identifier: "", description: "plain" }],
+    ["b", { value: "sk-bbbbbbbbbb", identifier: "id-b", description: "", updatedAt: new Date().toISOString() }],
+    ["a", { value: "sk-aaaaaaaaaa", identifier: "", description: "plain", updatedAt: "2026-01-01T00:00:00.000Z" }],
   ]));
+  state.noteUpdate("b");
+  state.noteUpdate("b");
+  state.noteUse("a");
   const list = metadataList(state);
-  assert.deepEqual(list.map((x) => x.id), ["a", "b"]);
-  assert.equal(list[0].idEnv, undefined);
-  assert.equal(list[1].idEnv, "DSH_VAULT_B_ID");
+  assert.deepEqual(list.map((x) => x.id), ["b", "a"]);
+  assert.equal(list[0].updates30d, 2);
+  assert.equal(list[0].uses, 0);
+  assert.equal(list[1].updates30d, 0);
+  assert.equal(list[1].uses, 1);
+  assert.ok(list[1].lastUsedAt);
+  assert.equal(list[0].idEnv, "DSH_VAULT_B_ID");
+  assert.equal(list[1].idEnv, undefined);
+});
+
+test("shell env resolve counts a use only when the call names the variable, and stats persist", async () => {
+  fs.rmSync(process.env.DSH_VAULT_STATS_FILE, { force: true });
+  const { ctx, routes, shellEnvs } = createFakeCtx();
+  apply(ctx);
+  await new Promise((r) => setTimeout(r, 0));
+  await callRoute(routes, "/set", { id: "github", value: "sk-abcdef123456", identifier: "client-1", description: "" });
+  await callRoute(routes, "/set", { id: "github", value: "", description: "edited" });
+  shellEnvs[0].resolve({ arguments: { command: "ls -la" } });
+  shellEnvs[0].resolve({ arguments: { command: "curl -H \"Authorization: Bearer $DSH_VAULT_GITHUB\"" } });
+  shellEnvs[0].resolve({ arguments: { command: "echo $DSH_VAULT_GITHUB_ID" } });
+  shellEnvs[0].resolve({ arguments: { command: "echo $DSH_VAULT_GITHUB_TOKEN_SUFFIX" } });
+  const listed = await callRoute(routes, "/list", {});
+  const item = listed.json.secrets.find((s) => s.id === "github");
+  assert.equal(item.uses, 2);
+  assert.equal(item.updates30d, 2);
+  assert.ok(item.lastUsedAt);
+  const saved = JSON.parse(fs.readFileSync(process.env.DSH_VAULT_STATS_FILE, "utf8"));
+  assert.equal(saved.secrets.github.uses, 2);
+
+  await callRoute(routes, "/delete", { id: "github" });
+  const after = JSON.parse(fs.readFileSync(process.env.DSH_VAULT_STATS_FILE, "utf8"));
+  assert.equal(after.secrets.github, undefined);
 });

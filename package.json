@@ -1,6 +1,6 @@
 {
   "name": "dsh-vault",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Write-only secret vault for DeepSeek Harness: store API keys and credentials, inject them into the agent's shell as $DSH_VAULT_* env vars (plus an optional companion id as $DSH_VAULT_*_ID), and redact their values from every tool result.",
   "type": "module",
   "main": "lib/index.js",

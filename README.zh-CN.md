@@ -15,6 +15,7 @@
 - **配套 ID 值。** 很多凭证是一对 ID + 密钥（AccessKey ID、OAuth client id、用户名）。填写可选的「ID 值」，它会注入为 `$DSH_VAULT_<NAME>_ID` 并列在 `vault_list` 里；ID 不当作密钥处理。
 - **输出打码。** 每个工具结果（文本块与 JSON 值）里的密钥值，按原文、base64、base64url、URL 编码、JSON 转义几种形式替换为 `[REDACTED:vault]`。
 - **仅本机回环的 HTTP 桥。** `/api/dsh-vault/{list,set,delete}` 只接受 POST，要求 `x-dsh-vault: 1` 请求头（强制 CORS 预检），拒绝跨站请求和来源不匹配的调用，拒绝非回环客户端。
+- **更新频率与调用量。** 列表默认按近 30 天的更新次数排名（更新越勤排越前，同频按最近更新），每项显示近 30 天更新次数和 Agent 调用次数；可按调用量或名称排序。更新记录和调用计数存在 `~/.dsh/dsh-vault-stats.json`（0600），只记名称和次数，不含密钥值。
 - 界面：会话顶栏弹出面板 + 设置页；跟随 DSH 主题（明/暗）；中英文。
 
 ## 安装
@@ -72,7 +73,7 @@ Agent 可以调用 `vault_list` 查看名称、变量名、配套 ID 和说明�
 
 三个接口都是 `POST`、`content-type: application/json`，并带 `x-dsh-vault: 1` 请求头：
 
-- `/api/dsh-vault/list` → `{ ok, available, secrets: [{ id, env, idEnv?, identifier?, description, createdAt, updatedAt }] }`
+- `/api/dsh-vault/list` → `{ ok, available, secrets: [{ id, env, idEnv?, identifier?, description, createdAt, updatedAt, updates30d, uses, lastUsedAt? }] }`
 - `/api/dsh-vault/set` ← `{ id, value?, identifier?, description? }`；空字符串的 value 表示保留原密钥，不传 identifier 表示保留原 ID，传空字符串表示清除
 - `/api/dsh-vault/delete` ← `{ id }`
 
@@ -82,7 +83,7 @@ Agent 可以调用 `vault_list` 查看名称、变量名、配套 ID 和说明�
 npm test
 ```
 
-`test/vault.test.js` 用 `node --test` 运行，覆盖变量命名、输入校验、各种编码形式的打码、HTTP 桥防护、配套 ID 流程、不重填密钥的编辑、删除，以及 post-execute 打码钩子。
+`test/vault.test.js` 用 `node --test` 运行，覆盖变量命名、输入校验、各种编码形式的打码、HTTP 桥防护、配套 ID 流程、不重填密钥的编辑、删除，post-execute 打码钩子，以及更新频率排名和调用计数。
 
 ## 许可
 
