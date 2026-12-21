@@ -1,0 +1,5 @@
+# dsh-vault — write-only secret vault.
+# Secrets live as dsh-credentials records (<harness home>/.credentials.yaml, mode 0600).
+- insert:
+    - id: vault
+      name: dsh-vault
